@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Friends Universe</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#141b30;--line:#27324d;--muted:#9aa8c4;--accent:#8b7cff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#1b2450,#0b1020 55%);font:15px system-ui;color:#eef2ff;min-height:100vh}
+main{max-width:900px;margin:auto;padding:22px 14px 40px}.top{display:flex;align-items:center;gap:12px;margin-bottom:18px}.logo{font-size:34px}.top h1{font-size:22px;margin:0}.sub{color:var(--muted);font-size:13px}
+.card{background:#141b30eF;border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 12px 36px #0003}
+label{display:block;color:#c5cee2;font-size:13px;margin:10px 0 6px}input,textarea,select{width:100%;background:#0c1326;color:#fff;border:1px solid #34415f;border-radius:10px;padding:11px;font:inherit}
+textarea{resize:vertical;min-height:72px}button{border:0;border-radius:11px;padding:11px 15px;background:var(--accent);color:white;font-weight:700;font:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.checks{display:flex;gap:12px;flex-wrap:wrap}.checks label{display:flex;gap:6px;align-items:center;margin:5px 0}.checks input{width:auto}
+#feed{display:flex;flex-direction:column;gap:10px}.msg{padding:12px;border-radius:13px;background:#1c2742;border:1px solid #2c3a5a;white-space:pre-wrap;overflow-wrap:anywhere}.msg.you{border-color:#796cf0;background:#27234b}.who{font-size:12px;color:#aebbe0;font-weight:700;margin-bottom:6px}.status{color:var(--muted);font-size:13px;min-height:20px}.hint{font-size:12px;color:var(--muted);line-height:1.5}.small{font-size:12px;color:var(--muted)}a{color:#bcb4ff}
+@media(min-width:700px){.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div class="logo">🌌</div><div><h1>AI Friends Universe</h1><div class="sub">One room. Many minds. Your conversation starts here.</div></div></div>
+<section class="card">
+<strong>⚙️ Connect your AI room</strong>
+<label for="endpoint">Your Cloudflare Worker URL</label>
+<input id="endpoint" placeholder="https://your-worker.your-subdomain.workers.dev">
+<p class="hint">Paste the Worker URL after deploying the backend. It is saved only in this browser.</p>
+</section>
+<section class="card">
+<strong>🤖 Invite your AI friends</strong>
+<div class="checks">
+<label><input type="checkbox" value="gemini" checked> Gemini</label>
+<label><input type="checkbox" value="openai" checked> OpenAI</label>
+<label><input type="checkbox" value="claude" checked> Claude</label>
+</div>
+<p class="hint">Each provider needs its own API key configured privately as a Cloudflare Worker secret. API usage may incur charges; check each provider's current pricing and free-tier limits.</p>
+</section>
+<section class="card">
+<div id="feed"><div class="msg"><div class="who">🌌 AI Friends Universe</div>Welcome, Founder! Send a message to invite your AI friends into the conversation.</div></div>
+<div class="status" id="status" aria-live="polite"></div>
+<label for="prompt">Your message</label>
+<textarea id="prompt" placeholder="Ask the group anything..."></textarea>
+<div class="row" style="margin-top:10px"><button id="send">Send to the group 🚀</button><button id="clear" type="button" style="background:#303b59">Clear chat</button></div>
+</section>
+<p class="small">Prototype notice: responses come from the real provider APIs configured by the owner. The app does not create or control accounts for those services.</p>
+</main>
+<script>
+const endpoint=document.querySelector('#endpoint'), feed=document.querySelector('#feed'), promptBox=document.querySelector('#prompt'), statusBox=document.querySelector('#status'), send=document.querySelector('#send');
+endpoint.value=localStorage.getItem('afu_endpoint')||'';
+endpoint.addEventListener('change',()=>localStorage.setItem('afu_endpoint',endpoint.value.trim()));
+function add(name,text,kind=''){const el=document.createElement('div');el.className='msg '+kind;const who=document.createElement('div');who.className='who';who.textContent=name;const body=document.createElement('div');body.textContent=text;el.append(who,body);feed.append(el);el.scrollIntoView({behavior:'smooth',block:'end'});}
+document.querySelector('#clear').onclick=()=>{feed.innerHTML='';statusBox.textContent='Chat cleared.'};
+send.onclick=async()=>{
+ const url=endpoint.value.trim().replace(/\/+$/,'');const message=promptBox.value.trim();
+ const providers=[...document.querySelectorAll('.checks input:checked')].map(x=>x.value);
+ if(!url){statusBox.textContent='Add your Worker URL first.';return}
+ if(!message){statusBox.textContent='Write a message first.';return}
+ if(!providers.length){statusBox.textContent='Choose at least one AI friend.';return}
+ add('👑 You',message,'you');promptBox.value='';send.disabled=true;statusBox.textContent='Inviting your AI friends...';
+ try{
+  const r=await fetch(url+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,providers})});
+  const data=await r.json();
+  if(!r.ok)throw new Error(data.error||'Request failed');
+  for(const item of data.responses||[])add(item.name,item.text);
+  if(data.errors?.length)data.errors.forEach(e=>add('⚠️ '+e.provider,e.error));
+  statusBox.textContent='Your AI friends have replied.';
+ }catch(e){statusBox.textContent='Could not reach the AI room: '+e.message;add('⚠️ Connection help','Check that the Worker URL is correct, the Worker is deployed, and its API secrets are set.')}
+ finally{send.disabled=false}
+};
+</script></body></html>
